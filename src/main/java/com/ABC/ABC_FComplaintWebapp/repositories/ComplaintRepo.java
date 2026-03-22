@@ -11,9 +11,10 @@ import org.springframework.stereotype.Repository;
 import com.ABC.ABC_FComplaintWebapp.model.Complaint;
 
 import java.util.List;
+import java.util.UUID;
 
 @Repository
-public interface ComplaintRepo extends JpaRepository<Complaint, Long> {
+public interface ComplaintRepo extends JpaRepository<Complaint, UUID> {
     List<Complaint> findByStatus(String status);
     List<Complaint> findByUserId(Integer userId);
     List<Complaint> findByUserIdOrderByCreatedAtDesc(Integer userId);

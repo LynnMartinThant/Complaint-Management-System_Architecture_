@@ -2,25 +2,32 @@ package com.ABC.ABC_FComplaintWebapp.repository;
 
 import com.ABC.ABC_FComplaintWebapp.model.Complaint;
 import com.ABC.ABC_FComplaintWebapp.repositories.ComplaintRepo;
-
 import jakarta.persistence.EntityManager;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.test.context.TestPropertySource;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)  // Use H2
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@TestPropertySource(properties = {
+        "spring.datasource.url=jdbc:h2:mem:complaints_jpa;DB_CLOSE_DELAY=-1;MODE=MySQL",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect"
+})
 @DisplayName("Complaint Repository Tests")
 class ComplaintRepositoryTest {
 
@@ -65,8 +72,6 @@ class ComplaintRepositoryTest {
         complaint3.setCreatedAt(LocalDateTime.now());
     }
 
-    // SAVE AND FIND TESTS
-
     @Test
     @DisplayName("Should save complaint to database")
     void testSaveComplaint() {
@@ -83,7 +88,6 @@ class ComplaintRepositoryTest {
         Complaint saved = complaintRepository.save(complaint);
 
         assertNotNull(saved.getId());
-        assertTrue(saved.getId() > 0);
     }
 
     @Test
@@ -101,11 +105,9 @@ class ComplaintRepositoryTest {
     @Test
     @DisplayName("Should return empty optional for non-existent ID")
     void testFindByIdNotFound() {
-        Optional<Complaint> found = complaintRepository.findById(999L);
+        Optional<Complaint> found = complaintRepository.findById(UUID.fromString("99999999-9999-9999-9999-999999999999"));
         assertFalse(found.isPresent());
     }
-
-    // SAVE MULTIPLE TESTS
 
     @Test
     @DisplayName("Should save multiple complaints")
@@ -119,16 +121,14 @@ class ComplaintRepositoryTest {
     }
 
     @Test
-    @DisplayName("Should auto-increment ID for each new complaint")
-    void testIdIncrementOnMultipleSave() {
+    @DisplayName("Should assign unique UUID for each new complaint")
+    void testUniqueIdsOnMultipleSave() {
         Complaint saved1 = complaintRepository.save(complaint);
         Complaint saved2 = complaintRepository.save(complaint2);
         entityManager.flush();
 
-        assertTrue(saved2.getId() > saved1.getId());
+        assertNotEquals(saved1.getId(), saved2.getId());
     }
-
-    // FIND BY STATUS TESTS
 
     @Test
     @DisplayName("Should find complaints by status")
@@ -164,10 +164,8 @@ class ComplaintRepositoryTest {
 
         assertEquals(2, pendingComplaints.size());
         assertTrue(pendingComplaints.stream()
-            .allMatch(c -> "Pending".equals(c.getStatus())));
+                .allMatch(c -> "Pending".equals(c.getStatus())));
     }
-
-    // FIND BY USER ID TESTS
 
     @Test
     @DisplayName("Should find complaints by user ID")
@@ -193,8 +191,6 @@ class ComplaintRepositoryTest {
         assertEquals(0, userComplaints.size());
     }
 
-    // FIND ALL TESTS
-
     @Test
     @DisplayName("Should find all complaints")
     void testFindAll() {
@@ -215,35 +211,30 @@ class ComplaintRepositoryTest {
         assertEquals(0, all.size());
     }
 
-    // UPDATE TESTS
-
     @Test
     @DisplayName("Should update complaint details")
     void testUpdateComplaint() {
-        complaintRepository.save(complaint);
-        entityManager.flush();
-        Long id = complaint.getId();
-
-        complaint.setStatus("Closed");
-        complaint.setAdminResponse("Resolved");
-        complaintRepository.save(complaint);
+        Complaint saved = complaintRepository.save(complaint);
         entityManager.flush();
 
-        Complaint updated = complaintRepository.findById(id).get();
+        saved.setStatus("Closed");
+        saved.setAdminResponse("Resolved");
+        complaintRepository.save(saved);
+        entityManager.flush();
+
+        Complaint updated = complaintRepository.findById(saved.getId()).orElseThrow();
         assertEquals("Closed", updated.getStatus());
         assertEquals("Resolved", updated.getAdminResponse());
     }
 
-    // DELETE TESTS
-
     @Test
     @DisplayName("Should delete complaint")
     void testDeleteComplaint() {
-        complaintRepository.save(complaint);
+        Complaint saved = complaintRepository.save(complaint);
         entityManager.flush();
-        Long id = complaint.getId();
+        UUID id = saved.getId();
 
-        complaintRepository.deleteById(id);
+        complaintRepository.delete(saved);
         entityManager.flush();
 
         assertFalse(complaintRepository.findById(id).isPresent());
@@ -256,7 +247,7 @@ class ComplaintRepositoryTest {
         complaintRepository.save(complaint2);
         entityManager.flush();
 
-        complaintRepository.deleteAll();
+        complaintRepository.deleteAllInBatch();
         entityManager.flush();
 
         assertEquals(0, complaintRepository.count());

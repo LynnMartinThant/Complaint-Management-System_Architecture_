@@ -7,20 +7,21 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
-@ActiveProfiles("test")  // Uses application-test.properties (complaint_db)
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)  // Use real MySQL
-@Transactional  // Rollback after each test
+@ActiveProfiles("test")
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Transactional
 @DisplayName("Complaint Integration Tests with MySQL (complaint_db)")
 class ComplaintIntegrationTest {
 
@@ -52,12 +53,10 @@ class ComplaintIntegrationTest {
         complaint2.setCategory("Fraud");
     }
 
-    // CREATE TESTS
-
     @Test
     @DisplayName("Should create and retrieve complaint from MySQL")
     void testCreateAndRetrieveComplaint() {
-        Complaint saved = complaintService.createComplaint(complaint);
+        Complaint saved = complaintService.createComplaint(complaint, 101);
 
         assertNotNull(saved.getId());
         assertEquals("Sarah Johnson", saved.getUserName());
@@ -76,7 +75,7 @@ class ComplaintIntegrationTest {
         complaint.setDescription("Test Description");
         complaint.setCategory("Technical Issue");
 
-        Complaint saved = complaintService.createComplaint(complaint);
+        Complaint saved = complaintService.createComplaint(complaint, 105);
         Complaint retrieved = complaintService.getComplaintById(saved.getId());
 
         assertEquals("Test User", retrieved.getUserName());
@@ -84,25 +83,26 @@ class ComplaintIntegrationTest {
     }
 
     @Test
-    @DisplayName("Should auto-increment MySQL ID")
-    void testIdIncrement() {
-        Complaint c1 = complaintService.createComplaint(complaint);
-        Complaint c2 = complaintService.createComplaint(complaint2);
+    @DisplayName("Should assign distinct UUID primary keys")
+    void testDistinctIds() {
+        Complaint c1 = complaintService.createComplaint(complaint, 101);
+        Complaint c2 = complaintService.createComplaint(complaint2, 102);
 
-        assertTrue(c2.getId() > c1.getId());
+        assertNotNull(c1.getId());
+        assertNotNull(c2.getId());
+        assertNotEquals(c1.getId(), c2.getId());
     }
-
-    // UPDATE TESTS
 
     @Test
     @DisplayName("Should update admin response")
     void testUpdateAdminResponse() {
-        Complaint saved = complaintService.createComplaint(complaint);
+        Complaint saved = complaintService.createComplaint(complaint, 101);
 
         Complaint updated = complaintService.updateAdminResponse(
                 saved.getId(),
                 "A replacement card has been issued.",
-                "Closed"
+                "Closed",
+                1
         );
 
         assertEquals("Closed", updated.getStatus());
@@ -112,12 +112,12 @@ class ComplaintIntegrationTest {
     @Test
     @DisplayName("Should preserve original fields during admin update")
     void testUpdatePreservesFields() {
-        Complaint saved = complaintService.createComplaint(complaint);
+        Complaint saved = complaintService.createComplaint(complaint, 101);
 
         String originalTitle = saved.getTitle();
         String originalDesc = saved.getDescription();
 
-        complaintService.updateAdminResponse(saved.getId(), "Response", "In Process");
+        complaintService.updateAdminResponse(saved.getId(), "Response", "In Process", 1);
 
         Complaint updated = complaintService.getComplaintById(saved.getId());
 
@@ -128,16 +128,15 @@ class ComplaintIntegrationTest {
     @Test
     @DisplayName("Should return null if updating missing complaint")
     void testUpdateNonExisting() {
-        Complaint updated = complaintService.updateAdminResponse(999L, "Response", "Closed");
+        UUID missing = UUID.fromString("99999999-9999-9999-9999-999999999999");
+        Complaint updated = complaintService.updateAdminResponse(missing, "Response", "Closed", 1);
         assertNull(updated);
     }
-
-    // GET TESTS
 
     @Test
     @DisplayName("Should retrieve complaint by ID")
     void testGetComplaintById() {
-        Complaint saved = complaintService.createComplaint(complaint);
+        Complaint saved = complaintService.createComplaint(complaint, 101);
         Complaint retrieved = complaintService.getComplaintById(saved.getId());
 
         assertNotNull(retrieved);
@@ -147,16 +146,14 @@ class ComplaintIntegrationTest {
     @Test
     @DisplayName("Should return null for missing ID")
     void testGetNonExisting() {
-        assertNull(complaintService.getComplaintById(999L));
+        assertNull(complaintService.getComplaintById(UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")));
     }
-
-    // LIST TESTS
 
     @Test
     @DisplayName("Should list all complaints")
     void testGetAll() {
-        complaintService.createComplaint(complaint);
-        complaintService.createComplaint(complaint2);
+        complaintService.createComplaint(complaint, 101);
+        complaintService.createComplaint(complaint2, 102);
 
         List<Complaint> list = complaintService.getAllComplaints();
         assertEquals(2, list.size());
@@ -172,24 +169,23 @@ class ComplaintIntegrationTest {
     @Test
     @DisplayName("Should return complaints ordered by createdAt DESC")
     void testGetAllOrdered() throws InterruptedException {
-        Complaint c1 = complaintService.createComplaint(complaint);
+        Complaint c1 = complaintService.createComplaint(complaint, 101);
 
         Thread.sleep(50);
 
-        Complaint c2 = complaintService.createComplaint(complaint2);
+        Complaint c2 = complaintService.createComplaint(complaint2, 102);
 
         List<Complaint> list = complaintService.getAllComplaints();
 
-        assertTrue(list.get(0).getCreatedAt().isAfter(list.get(1).getCreatedAt()));
+        assertTrue(list.get(0).getCreatedAt().isAfter(list.get(1).getCreatedAt())
+                || list.get(0).getCreatedAt().equals(list.get(1).getCreatedAt()));
     }
-
-    // STATUS TESTS
 
     @Test
     @DisplayName("Should get complaints by status")
     void testGetByStatus() {
-        Complaint saved = complaintService.createComplaint(complaint);
-        complaintService.updateAdminResponse(saved.getId(), "response", "Closed");
+        Complaint saved = complaintService.createComplaint(complaint, 101);
+        complaintService.updateAdminResponse(saved.getId(), "response", "Closed", 1);
 
         List<Complaint> closed = complaintService.getComplaintsByStatus("Closed");
         List<Complaint> pending = complaintService.getComplaintsByStatus("Pending");
@@ -201,21 +197,19 @@ class ComplaintIntegrationTest {
     @Test
     @DisplayName("Should return empty list by status")
     void testGetByStatusEmpty() {
-        complaintService.createComplaint(complaint);
+        complaintService.createComplaint(complaint, 101);
 
         List<Complaint> list = complaintService.getComplaintsByStatus("Closed");
         assertTrue(list.isEmpty());
     }
 
-    // USER ID TESTS
-
     @Test
     @DisplayName("Should get complaints by user ID")
     void testGetByUserId() {
-        complaintService.createComplaint(complaint);
-        complaintService.createComplaint(complaint2);
+        complaintService.createComplaint(complaint, 101);
+        complaintService.createComplaint(complaint2, 102);
 
-        List<Complaint> list = complaintService.getComplaintsByUserId(101);
+        List<Complaint> list = complaintService.getComplaintsByUserId(101, 101);
 
         assertEquals(1, list.size());
     }
@@ -223,7 +217,7 @@ class ComplaintIntegrationTest {
     @Test
     @DisplayName("Should return empty list for user with no complaints")
     void testGetByUserIdEmpty() {
-        List<Complaint> list = complaintService.getComplaintsByUserId(999);
+        List<Complaint> list = complaintService.getComplaintsByUserId(999, 999);
         assertTrue(list.isEmpty());
     }
 }

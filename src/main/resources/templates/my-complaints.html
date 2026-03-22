@@ -212,13 +212,13 @@
                 
                 <div class="complaint-description" th:text="${complaint.description}"></div>
                 
-                <div th:if="${complaint.adminResponse}" class="admin-response">
+                <div th:if="${complaint.adminResponse != null}" class="admin-response">
                     <div class="admin-response-label">✓ Admin Response:</div>
                     <div class="admin-response-text" th:text="${complaint.adminResponse}"></div>
                     <div class="response-time" th:text="${'Updated: ' + #temporals.format(complaint.updatedAt, 'dd/MM/yyyy HH:mm')}"></div>
                 </div>
                 
-                <div th:if="${!complaint.adminResponse}" class="admin-response" style="border-left-color: #ffc107; background: #fffbf0;">
+                <div th:if="${complaint.adminResponse == null}" class="admin-response" style="border-left-color: #ffc107; background: #fffbf0;">
                     <div class="admin-response-label" style="color: #ffc107;">⏳ Pending Admin Response</div>
                     <div class="admin-response-text">Your complaint is being reviewed by our team.</div>
                 </div>

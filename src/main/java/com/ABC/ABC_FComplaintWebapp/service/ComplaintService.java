@@ -1,72 +1,110 @@
 package com.ABC.ABC_FComplaintWebapp.service;
 
-
-
-import com.ABC.ABC_FComplaintWebapp.repositories.ComplaintRepo;
 import com.ABC.ABC_FComplaintWebapp.model.Complaint;
-import com.ABC.ABC_FComplaintWebapp.repositories.*;
+import com.ABC.ABC_FComplaintWebapp.repositories.ComplaintRepo;
+import com.ABC.ABC_FComplaintWebapp.security.InputSanitizationUtil;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
+/**
+ * Domain service for complaints. Enforces sanitization (F1/D3-DLV), ownership (Wk_003/D3-AAC),
+ * and structured audit events (Wk_004/D3-LM).
+ */
 @Service
 public class ComplaintService {
-    
-    @Autowired
-    private ComplaintRepo complaintRepository;
-    
+
     /**
-     * Create a new complaint as a user
+     * Weakness ID: Wk_004<br>
+     * Fix ID: Fix_004<br>
+     * D3FEND: D3-LM Logging and Monitoring
      */
-    public Complaint createComplaint(Complaint complaint) {
+    private static final Logger AUDIT = LoggerFactory.getLogger("SECURITY_AUDIT_COMPLAINT");
+
+    private final ComplaintRepo complaintRepository;
+
+    @Autowired
+    public ComplaintService(ComplaintRepo complaintRepository) {
+        this.complaintRepository = complaintRepository;
+    }
+
+    /**
+     * Weakness ID: Wk_003<br>
+     * Fix ID: Fix_003<br>
+     * D3FEND: D3-AAC Attribute-Based Access Control
+     */
+    public Complaint createComplaint(Complaint complaint, Integer actingUserId) {
+        if (actingUserId == null || complaint.getUserId() == null
+                || !actingUserId.equals(complaint.getUserId())) {
+            throw new IllegalStateException("Acting user must match complaint owner");
+        }
+        InputSanitizationUtil.requireAllowedCategory(complaint.getCategory());
+        // Weakness ID: W1 — Fix F1 / D3-DLV: normalize untrusted text before persistence
+        complaint.setUserName(InputSanitizationUtil.sanitizePlainText(complaint.getUserName()));
+        complaint.setTitle(InputSanitizationUtil.sanitizePlainText(complaint.getTitle()));
+        complaint.setDescription(InputSanitizationUtil.sanitizePlainText(complaint.getDescription()));
+        complaint.setCategory(InputSanitizationUtil.sanitizePlainText(complaint.getCategory()));
         complaint.setCreatedAt(LocalDateTime.now());
         complaint.setStatus("Pending");
-        return complaintRepository.save(complaint);
+        Complaint saved = complaintRepository.save(complaint);
+        audit("CREATE", actingUserId, saved.getId(), null);
+        return saved;
     }
-    
-    /**
-     * Admin can ONLY update admin response and status
-     * No other fields can be modified
-     */
-    public Complaint updateAdminResponse(Long complaintId, String adminResponse, String status) {
+
+    private void audit(String action, Integer userId, UUID resourceId, String detail) {
+        int uid = userId != null ? userId : 0;
+        AUDIT.info("action={} userId={} resourceId={} timestamp={} detail={}",
+                action, uid, resourceId, Instant.now(), detail);
+    }
+
+    public Complaint updateAdminResponse(UUID complaintId, String adminResponse, String status, Integer adminActorId) {
+        InputSanitizationUtil.requireAllowedStatus(status);
+        String sanitizedResponse = InputSanitizationUtil.sanitizePlainText(adminResponse);
         Optional<Complaint> complaintOpt = complaintRepository.findById(complaintId);
-        if (complaintOpt.isPresent()) {
-            Complaint complaint = complaintOpt.get();
-            complaint.setAdminResponse(adminResponse);
-            complaint.setStatus(status);
-            complaint.setUpdatedAt(LocalDateTime.now());
-            return complaintRepository.save(complaint);
+        if (complaintOpt.isEmpty()) {
+            return null;
         }
-        return null;
+        Complaint complaint = complaintOpt.get();
+        complaint.setAdminResponse(sanitizedResponse);
+        complaint.setStatus(status.trim());
+        complaint.setUpdatedAt(LocalDateTime.now());
+        Complaint saved = complaintRepository.save(complaint);
+        audit("UPDATE", adminActorId, complaintId, "admin_response");
+        return saved;
     }
-    
-    /**
-     * Get a specific complaint by ID
-     */
-    public Complaint getComplaintById(Long id) {
-        return complaintRepository.findById(id).orElse(null);
+
+    public Complaint getComplaintById(UUID id) {
+        Complaint c = complaintRepository.findById(id).orElse(null);
+        audit("READ", 0, id, c != null ? "hit" : "miss");
+        return c;
     }
-    
-    /**
-     * Get all complaints
-     */
+
     public List<Complaint> getAllComplaints() {
-        return complaintRepository.findAllByOrderByCreatedAtDesc();
+        List<Complaint> all = complaintRepository.findAllByOrderByCreatedAtDesc();
+        audit("READ_ALL", 0, null, "count=" + all.size());
+        return all;
     }
-    
-    /**
-     * Get complaints filtered by status
-     */
+
     public List<Complaint> getComplaintsByStatus(String status) {
-        return complaintRepository.findByStatus(status);
+        InputSanitizationUtil.requireAllowedStatus(status);
+        List<Complaint> list = complaintRepository.findByStatus(status.trim());
+        audit("READ_BY_STATUS", 0, null, "status=" + status + " count=" + list.size());
+        return list;
     }
-    
-    /**
-     * Get complaints for a specific user
-     */
-    public List<Complaint> getComplaintsByUserId(Integer userId) {
-        return complaintRepository.findByUserIdOrderByCreatedAtDesc(userId);
+
+    public List<Complaint> getComplaintsByUserId(Integer userId, Integer actingUserId) {
+        if (actingUserId == null || userId == null || !actingUserId.equals(userId)) {
+            throw new IllegalStateException("Acting user must match requested user");
+        }
+        List<Complaint> list = complaintRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        audit("READ_BY_USER", actingUserId, null, "count=" + list.size());
+        return list;
     }
 }

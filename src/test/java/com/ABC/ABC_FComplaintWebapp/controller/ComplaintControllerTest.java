@@ -2,35 +2,35 @@ package com.ABC.ABC_FComplaintWebapp.controller;
 
 import com.ABC.ABC_FComplaintWebapp.model.Complaint;
 import com.ABC.ABC_FComplaintWebapp.service.ComplaintService;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.UUID;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(ComplaintController.class)  // FIX: Check your actual controller class name
+@WebMvcTest(ComplaintController.class)
 @DisplayName("Complaint Controller Tests with MockMvc")
 class ComplaintControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private ComplaintService complaintService;
 
     private Complaint complaint;
@@ -39,7 +39,7 @@ class ComplaintControllerTest {
     @BeforeEach
     void setUp() {
         complaint = new Complaint();
-        complaint.setId(1L);
+        complaint.setId(UUID.fromString("11111111-1111-1111-1111-111111111111"));
         complaint.setUserId(101);
         complaint.setUserName("Sarah Johnson");
         complaint.setTitle("ATM retained my card");
@@ -49,7 +49,7 @@ class ComplaintControllerTest {
         complaint.setCreatedAt(LocalDateTime.now());
 
         complaint2 = new Complaint();
-        complaint2.setId(2L);
+        complaint2.setId(UUID.fromString("22222222-2222-2222-2222-222222222222"));
         complaint2.setUserId(102);
         complaint2.setUserName("Daniel Parker");
         complaint2.setTitle("Suspicious online transaction");
@@ -58,8 +58,6 @@ class ComplaintControllerTest {
         complaint2.setStatus("In Process");
         complaint2.setCreatedAt(LocalDateTime.now());
     }
-
-    // CREATE FORM TESTS
 
     @Test
     @DisplayName("Should display create complaint form")
@@ -74,35 +72,33 @@ class ComplaintControllerTest {
     @Test
     @DisplayName("Should create complaint successfully")
     void testCreateComplaintSuccess() throws Exception {
-        when(complaintService.createComplaint(any())).thenReturn(complaint);
+        when(complaintService.createComplaint(any(Complaint.class), eq(101))).thenReturn(complaint);
 
         mockMvc.perform(post("/complaints/create")
-                .param("userId", "101")
-                .param("userName", "Sarah Johnson")
-                .param("title", "ATM retained my card")
-                .param("description", "ATM issue description")
-                .param("category", "ATM Issue"))
+                        .header("X-User-Id", "101")
+                        .param("userId", "101")
+                        .param("userName", "Sarah Johnson")
+                        .param("title", "ATM retained my card")
+                        .param("description", "ATM issue description")
+                        .param("category", "ATM Issue"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrlPattern("/complaints/my-complaints/*"));
 
-        verify(complaintService).createComplaint(any());
+        verify(complaintService).createComplaint(any(Complaint.class), eq(101));
     }
-
-    // MY COMPLAINTS TESTS
 
     @Test
     @DisplayName("Should display user's complaints")
     void testMyComplaints() throws Exception {
-        when(complaintService.getComplaintsByUserId(101))
+        when(complaintService.getComplaintsByUserId(101, 101))
                 .thenReturn(Arrays.asList(complaint));
 
-        mockMvc.perform(get("/complaints/my-complaints/101"))
+        mockMvc.perform(get("/complaints/my-complaints/101")
+                        .header("X-User-Id", "101"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("my-complaints"))
                 .andExpect(model().attribute("complaints", hasSize(1)));
     }
-
-    // ADMIN VIEW TESTS
 
     @Test
     @DisplayName("Should display admin all complaints")

@@ -1,54 +1,69 @@
 package com.ABC.ABC_FComplaintWebapp.model;
 
-
-
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Entity
 @Table(name = "complaints")
 public class Complaint {
-    
+
+    /**
+     * Weakness ID: Wk_003<br>
+     * Fix ID: Fix_003<br>
+     * D3FEND: D3-AAC (non-guessable resource identifiers)
+     */
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-    
+    @GeneratedValue(strategy = GenerationType.UUID)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(updatable = false, nullable = false, length = 36)
+    private UUID id;
+
     @Column(nullable = false)
     @NotNull(message = "User ID is required")
     private Integer userId;
-    
+
     @Column(nullable = false)
     @NotBlank(message = "User name is required")
+    @Size(max = 120)
     private String userName;
-    
+
     @Column(nullable = false)
     @NotBlank(message = "Title is required")
+    @Size(max = 200)
     private String title;
-    
+
     @Column(columnDefinition = "TEXT", nullable = false)
     @NotBlank(message = "Description is required")
+    @Size(max = 10000)
     private String description;
-    
+
     @Column(nullable = false)
     @NotBlank(message = "Category is required")
+    @Size(max = 64)
     private String category;
-    
+
     @Column(nullable = false)
     private String status = "Pending";
-    
+
     @Column(columnDefinition = "TEXT")
+    @Size(max = 10000)
     private String adminResponse;
-    
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
-    
+
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    // Constructors
-    public Complaint() {}
+    public Complaint() {
+    }
 
     public Complaint(Integer userId, String userName, String title, String description, String category) {
         this.userId = userId;
@@ -60,12 +75,11 @@ public class Complaint {
         this.createdAt = LocalDateTime.now();
     }
 
-    // Getters and Setters
-    public Long getId() {
+    public UUID getId() {
         return id;
     }
 
-    public void setId(Long id) {
+    public void setId(UUID id) {
         this.id = id;
     }
 
