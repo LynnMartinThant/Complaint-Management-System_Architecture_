@@ -39,14 +39,7 @@ Spring Boot web application for submitting and managing customer complaints. It 
 |-------|------------------------|------|--------|--------|
 | **Fix F1 / W1** (server-side validation) | Trim / null-byte removal, allow-listed category and status (**D3-DLV**) | **V5.1** Input validation | **Tampering** (unexpected or malicious field content); **injection** classes of abuse at persistence boundary | `src/main/java/com/ABC/ABC_FComplaintWebapp/security/InputSanitizationUtil.java`; `service/ComplaintService.java` (calls on create/update) |
 
-### How to cite “clear evidence” in the codebase
-
-- **Fix_001:** See `PasswordEncodingService.encodePassword` / `matches` and `BCryptPasswordEncoder(12)` in `PasswordEncodingService.java`.
-- **Fix_002:** See `OutputEncodingUtil.htmlEscape` and `toSafeApiResponse`; `ComplaintApiController.getById` returns `ComplaintSafeResponse`.
-- **Fix_003:** See `Complaint.id` as `UUID` with `@JdbcTypeCode(SqlTypes.VARCHAR)`; `ComplaintService.createComplaint` / `getComplaintsByUserId` ownership checks; `ComplaintController.resolveActingUserId` and `X-User-Id` header handling.
-- **Fix_004:** Search for `SECURITY_AUDIT_COMPLAINT` and `audit(` in `ComplaintService.java`.
-- **Fix_005:** See commented block and `${SPRING_DATASOURCE_*}` entries in `application.properties`.
-
+#
 
 ## Tests
 
